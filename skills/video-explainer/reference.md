@@ -60,7 +60,7 @@ Voice speed: 1.0
 Captions: auto
 Music: synth:warm
 Music level: -19
-Sound effects: on
+Sound effects: manual
 
 ## Narration
 - s01: Every time you log in over public Wi-Fi, dozens of routers can read plain text.
@@ -73,8 +73,7 @@ Sound effects: on
 | s02 | auto | auto | graphic: graphics/world.html | whip-pan to 3-step handshake |
 
 ## Sound
-- @s01+0.20: zoom 0.7
-- @s02:handshake: whoosh 0.8 pan=0.3
+- @s02:handshake: tick 0.4
 
 ## Caption fixes
 - Wi Fi -> Wi-Fi
@@ -93,7 +92,7 @@ Sound effects: on
 - `Voice`: `kokoro[:voice_id]` (`af_heart`, `af_nova`, `am_adam`, `bf_emma`, `bm_george`, etc.), `gemini[:VoiceName]` (`Kore`, `Puck`, `Charon`; optional `Voice style:` and `Voice model:`), `<audio_path>`, or `none`.
 - `Captions`: `auto` (`on` when voiced, `off` when `Voice: none`), `on`, or `off`.
 - `Music`: `synth[:cosmic|warm|minimal]`, `<audio_path>`, or `none`. `Music level`: `-19` default when voiced, `-14` LUFS unvoiced. `Music lift`: `start-end` ranges (`+9 dB`).
-- `Sound effects`: `on` / `subtle` / `studio` or `off`. `## Sound` lines use `- <anchor>: <kind> [intensity] [duration_s] [pan=-1..1]` where `<anchor>` is `12.40`, `@s02+0.40`, or `@s05:iron[-0.50]` and `<kind>` is `whoosh`, `zoom`, `impact`, `boom`, `sub_drop`, `riser`, `rumble`, `chime`, `shimmer`, `pop`, `tick`, `pulse`, `tap`, or `air`.
+- `Sound effects`: `manual` plays only listed cues. For automatic effects use `on` / `subtle` / `studio`. Use `off` to mute effects. `## Sound` lines use `- <anchor>: <kind> [intensity] [duration_s] [pan=-1..1]` where `<anchor>` is `12.40`, `@s02+0.40`, or `@s05:iron[-0.50]` and `<kind>` is `whoosh`, `zoom`, `impact`, `boom`, `sub_drop`, `riser`, `rumble`, `chime`, `shimmer`, `pop`, `tick`, `pulse`, `tap`, or `air`.
 - `Transition`: `motion` (default; consecutive rows pointing to the same `graphic:` file merge into one span) or `cut`.
 
 ## Built-in single-beat visuals

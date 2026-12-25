@@ -800,7 +800,8 @@ def build(project, style_arg=None):
     default_lvl = "-19" if has_voice else "-14"
     level = float(re.findall(r"-?[\d.]+", setting(script, "music level", default_lvl))[0])
     lifts = [tuple(float(x) for x in r.split("-")) for r in re.findall(r"\d+(?:\.\d+)?-\d+(?:\.\d+)?", setting(script, "music lift", ""))]
-    use_sfx = (setting(script, "sound effects") or style.get("sound_effects", "subtle")).lower() in ("subtle", "on", "studio", "auto")
+    sfx_mode = (setting(script, "sound effects") or style.get("sound_effects", "subtle")).lower()
+    use_sfx = sfx_mode in ("manual", "subtle", "on", "studio", "auto")
 
     explicit_cues = []
     for c in script.get("sounds", []):
@@ -812,7 +813,9 @@ def build(project, style_arg=None):
             "duration": c["duration"],
             "pan": c["pan"],
         })
-    if explicit_cues:
+    if sfx_mode == "manual":
+        sfx = explicit_cues
+    elif explicit_cues:
         # Suppress automatic shared-beat 'air' swells when an explicit sound cue already lands nearby
         sfx = [
             item for item in sfx
