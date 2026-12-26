@@ -9,7 +9,7 @@ Input: a topic, article, codebase, or rough notes. Output: a single `renders/<sl
 
 You write the script, narration, and scene code; the scripts fetch media, synthesize voice, align words, compile HyperFrames, render MP4, run 10-check QA, and serve the review page. Commands, `script.md` syntax, engine APIs, and `style.json` keys live in [reference.md](reference.md).
 
-On first use, run `setup.sh` (or `setup.sh --voice` when using spoken narration). If tools are missing, list them and ask before installing. Put optional `GEMINI_API_KEY=...` in `~/.config/video-explainer/.env` rather than chat.
+On first use, run `setup.sh` (or `setup.sh --voice` when using spoken narration). On Windows, use PowerShell 7.3 or newer with `setup.ps1` (or `setup.ps1 -Voice`) and run Python commands through `py.ps1`; see the [Windows commands](reference.md#windows-commands). If tools are missing, list them and ask before installing. Put optional `GEMINI_API_KEY=...` in `~/.config/video-explainer/.env` rather than chat.
 
 ## 1. Pick a visual mode
 

@@ -10,6 +10,7 @@ import common
 import media
 import qa
 import review
+import review_page
 import sfx
 
 
@@ -51,6 +52,13 @@ def write_text(path, content):
 def read_text(path):
     with open(path, "r", encoding="utf-8") as fh:
         return fh.read()
+
+
+def py_command(script_name, *args):
+    script = os.path.join(SCRIPTS_DIR, script_name)
+    if os.name == "nt":
+        return ["pwsh", "-NoProfile", "-File", os.path.join(SCRIPTS_DIR, "py.ps1"), script, *args]
+    return [os.path.join(SCRIPTS_DIR, "py"), script, *args]
 
 
 def make_test_image(path, w=640, h=360, color="0x2563EB", alpha=False):
@@ -225,11 +233,10 @@ Captions: off
             make_test_image(big_png, w=2400, h=1200, color="0x16A34A", alpha=True)
             make_test_video(raw_vid, w=1280, h=720, dur=3.0, fps=24)
 
-            py_runner = os.path.join(SCRIPTS_DIR, "py")
             out_png = os.path.join(proj, "media", "logo.png")
             out_clip = os.path.join(proj, "media", "broll.mp4")
-            subprocess.run([py_runner, os.path.join(SCRIPTS_DIR, "media.py"), "image", big_png, out_png, "--credit", "Local Repo"], check=True)
-            subprocess.run([py_runner, os.path.join(SCRIPTS_DIR, "media.py"), "clip", raw_vid, out_clip, "--start", "0.4", "--duration", "1.8", "--credit", "Demo Clip"], check=True)
+            subprocess.run(py_command("media.py", "image", big_png, out_png, "--credit", "Local Repo"), check=True)
+            subprocess.run(py_command("media.py", "clip", raw_vid, out_clip, "--start", "0.4", "--duration", "1.8", "--credit", "Demo Clip"), check=True)
 
             iw, ih, _ = common.probe(out_png)
             self.assertEqual((iw, ih), (1920, 960))
@@ -419,11 +426,106 @@ console.log("OK");
             self.assertIn("FAIL", det_cap)
 
 
+@unittest.skipUnless(os.name == "nt", "Windows runtime resolution")
+class WindowsRuntimeTests(unittest.TestCase):
+    def test_hyperframes_uses_only_the_pinned_node_entry(self):
+        with tempfile.TemporaryDirectory(prefix="explainer runtime ") as tmp, mock.patch.dict(
+            os.environ, {"VIDEO_EXPLAINER_RUNTIME": tmp}
+        ):
+            with self.assertRaisesRegex(SystemExit, "run setup.ps1"):
+                common.hf_cmd("--version")
+            pkg = os.path.join(tmp, "node_modules", "hyperframes")
+            entry = os.path.join(pkg, "bin", "hyperframes.mjs")
+            write_text(entry, "")
+            write_text(os.path.join(pkg, "package.json"), '{"version": "0.0.0"}')
+            with self.assertRaisesRegex(SystemExit, "run setup.ps1"):
+                common.hf_cmd("--version")
+            write_text(os.path.join(pkg, "package.json"), json.dumps({"version": common.HF_VERSION}))
+            with mock.patch.object(common, "_windows_node", return_value=None):
+                with self.assertRaisesRegex(SystemExit, "Node.js"):
+                    common.hf_cmd("--version")
+            node = os.path.join(tmp, "node.exe")
+            with mock.patch.object(common, "_windows_node", return_value=node):
+                self.assertEqual(common.hf_cmd("render", "folder with spaces"), [node, entry, "render", "folder with spaces"])
+
+
+    def test_node_resolution_skips_working_directory_and_relative_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = os.path.join(tmp, "project")
+            installed = os.path.join(tmp, "node installation", "node.exe")
+            # Non-executable fixtures: this test only checks which path is selected.
+            write_text(os.path.join(project, "node.exe"), "")
+            write_text(os.path.join(project, "tools", "node.exe"), "")
+            write_text(installed, "")
+            original_cwd = os.getcwd()
+            try:
+                os.chdir(project)
+                with mock.patch.dict(os.environ, {"PATH": os.pathsep.join((".", "tools", f'"{os.path.dirname(installed)}"'))}):
+                    self.assertEqual(common._windows_node(), installed)
+                    os.environ["PATH"] = os.pathsep.join((".", "tools"))
+                    self.assertIsNone(common._windows_node())
+                    del os.environ["PATH"]
+                    self.assertIsNone(common._windows_node())
+            finally:
+                os.chdir(original_cwd)
+
+    def test_launcher_preserves_arguments_and_exit_under_legacy_preference(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            caller = os.path.join(tmp, "caller.ps1")
+            write_text(caller, """$PSNativeCommandArgumentPassing = 'Legacy'
+$PSNativeCommandUseErrorActionPreference = $true
+$ErrorActionPreference = 'Stop'
+$env:HYPERFRAMES_PYTHON = 'caller-value'
+& $env:VIDEO_EXPLAINER_TEST_LAUNCHER -c 'import json, os, sys; assert os.environ["HYPERFRAMES_PYTHON"] == sys.executable; print(json.dumps(sys.argv[1:])); sys.exit(7)' 'say "hello"' '' 'file & notes | draft' --draft
+$status = $LASTEXITCODE
+if ($PSNativeCommandArgumentPassing -ne 'Legacy' -or -not $PSNativeCommandUseErrorActionPreference -or $env:HYPERFRAMES_PYTHON -ne 'caller-value') {
+    exit 99
+}
+exit $status
+""")
+            result = subprocess.run(
+                ["pwsh", "-NoProfile", "-File", caller],
+                env=dict(os.environ, VIDEO_EXPLAINER_TEST_LAUNCHER=os.path.join(SCRIPTS_DIR, "py.ps1")),
+                capture_output=True, text=True, encoding="utf-8", timeout=15,
+            )
+            self.assertEqual(result.returncode, 7, result.stderr)
+            self.assertEqual(json.loads(result.stdout), ['say "hello"', "", "file & notes | draft", "--draft"])
+
+
+class ReviewPagePathTests(unittest.TestCase):
+    def test_review_page_writes_utf8_and_web_paths(self):
+        with tempfile.TemporaryDirectory() as root:
+            video = os.path.join(root, "renders", "my draft #1.mp4")
+            page = os.path.join(root, "work", "review", "index.html")
+            write_text(video, "")
+            with mock.patch.object(review_page, "probe", return_value=(1.0, 30)), mock.patch.object(
+                review_page.subprocess, "run"
+            ):
+                review_page.write_page(root, page, video, [])
+            html = read_text(page)
+            self.assertIn("\u25b6", html)
+            self.assertIn('src="/renders/my%20draft%20%231.mp4?v=', html)
+            self.assertIn('id="poster" src="/work/review/poster.jpg?v=', html)
+
+
+    def test_reuse_checks_health_at_the_server_origin(self):
+        with tempfile.TemporaryDirectory() as root:
+            work = os.path.join(root, "work")
+            url = "http://127.0.0.1:8791/work/review/index.html"
+            write_text(os.path.join(work, "review-server.json"), json.dumps({"url": url}))
+            with mock.patch.object(review_page, "urlopen") as request, mock.patch.object(
+                review_page, "build_server"
+            ) as start:
+                request.return_value.read.return_value = json.dumps({"work": work})
+                review_page.serve(root, os.path.join(work, "review", "index.html"),
+                                  os.path.join(work, "feedback.md"), [], "demo.mp4", 8791, False, 0)
+            request.assert_called_once_with("http://127.0.0.1:8791/api/health", timeout=1)
+            start.assert_not_called()
+
+
 class EndToEndPipelineTests(unittest.TestCase):
     def _run_py(self, script_name, *args):
-        py_runner = os.path.join(SCRIPTS_DIR, "py")
-        cmd = [py_runner, os.path.join(SCRIPTS_DIR, script_name), *args]
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        r = subprocess.run(py_command(script_name, *args), capture_output=True, text=True, encoding="utf-8")
         if r.returncode != 0:
             self.fail(f"{script_name} failed ({r.returncode}):\nSTDOUT:\n{r.stdout}\nSTDERR:\n{r.stderr}")
         return r.stdout
@@ -460,8 +562,7 @@ Sound effects: subtle
             script_path = os.path.join(proj, "script.md")
             orig_script = read_text(script_path)
             write_text(script_path, orig_script.replace("Aspect: 16:9\n", "Aspect: 16:9\nAudience: smart adult\nMax duration: 2.0\n"))
-            py_runner = os.path.join(SCRIPTS_DIR, "py")
-            fail_run = subprocess.run([py_runner, os.path.join(SCRIPTS_DIR, "qa.py"), proj], capture_output=True, text=True)
+            fail_run = subprocess.run(py_command("qa.py", proj), capture_output=True, text=True)
             self.assertNotEqual(fail_run.returncode, 0)
             fail_report = read_text(os.path.join(proj, "work", "qa", "report.md"))
             self.assertIn("(9/10 checks)", fail_report)

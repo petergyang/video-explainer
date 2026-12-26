@@ -10,9 +10,36 @@ HF = f"hyperframes@{HF_VERSION}"   # pinned so renders and alignments stay ident
 _HF_BIN = None
 
 
+def _windows_node():
+    # Older Python versions can prepend the current directory in shutil.which().
+    for directory in os.environ.get("PATH", "").split(os.pathsep):
+        directory = directory.strip('"')
+        if os.path.isabs(directory) and os.path.splitdrive(directory)[0]:
+            candidate = os.path.join(directory, "node.exe")
+            if os.path.isfile(candidate):
+                return candidate
+    return None
+
+
 def hf_cmd(*args):
-    """Use the local cached hyperframes@0.9.79 binary directly (~10x faster than npx -y), falling back to npx."""
+    """Use the pinned local Windows package or a cached POSIX binary, falling back to npx on POSIX."""
     global _HF_BIN
+    if os.name == "nt":
+        runtime = os.environ.get("VIDEO_EXPLAINER_RUNTIME") or os.path.expanduser("~/.cache/video-explainer")
+        package = os.path.join(runtime, "node_modules", "hyperframes")
+        entry = os.path.join(package, "bin", "hyperframes.mjs")
+        try:
+            with open(os.path.join(package, "package.json"), encoding="utf-8") as fh:
+                manifest = json.load(fh)
+        except (OSError, ValueError):
+            manifest = None
+        if not isinstance(manifest, dict) or manifest.get("version") != HF_VERSION or not os.path.isfile(entry):
+            die(f"pinned HyperFrames {HF_VERSION} is missing from the Windows runtime; run setup.ps1")
+        node = _windows_node()
+        if not node:
+            die("HyperFrames needs Node.js 22 or newer; run setup.ps1")
+        # Invoke the module directly rather than letting a Windows batch shim parse tool arguments.
+        return [node, entry, *args]
     if _HF_BIN is None:
         _HF_BIN = ""
         for pkg in glob.glob(os.path.expanduser("~/.npm/_npx/*/node_modules/hyperframes/package.json")):
