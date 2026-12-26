@@ -8,6 +8,24 @@ P=~/Videos/explainers/how-https-works
 mkdir -p "$P/graphics" "$P/media" "$P/captures"
 ```
 
+## Windows commands
+
+In PowerShell 7.3 or newer, set `$S` to the installed skill's `scripts` directory and `$P` to your project. Put FFmpeg (including `ffprobe`), Python 3.10+ (`python.exe`), and Node.js 22+ with npm on PATH first. Put node.exe in an absolute PATH directory.
+
+```powershell
+$S = 'C:/path/to/video-explainer/scripts'
+$P = 'C:/path/to/my explainer'
+& "$S/setup.ps1"             # first use: install pinned HyperFrames and prepare headless Chrome
+& "$S/setup.ps1" -Voice      # optional: prepare local Kokoro TTS and Parakeet alignment
+
+& "$S/py.ps1" "$S/narrate.py" $P
+& "$S/py.ps1" "$S/render.py" $P --draft
+& "$S/py.ps1" "$S/qa.py" $P
+& "$S/py.ps1" "$S/review.py" $P
+```
+
+For the commands below, replace `$S/py $S/script.py` with `& "$S/py.ps1" "$S/script.py"` and keep the script arguments. Setup stores Python and the pinned HyperFrames package under `~/.cache/video-explainer` by default; use an absolute `VIDEO_EXPLAINER_RUNTIME` path to choose a different runtime, or `VIDEO_EXPLAINER_VENV` to use an existing Windows venv. The setup does not install system tools or require Bash. Use `Voice: none` with numeric scene timings to render without local voice models. Neither setup option requires a Gemini API key.
+
 ## Commands
 
 ```bash

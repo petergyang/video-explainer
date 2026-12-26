@@ -51,6 +51,8 @@ The first time you run the skill, it'll check if you have the following installe
 - **Optional: [yt-dlp](https://github.com/yt-dlp/yt-dlp)** to pull web video clips, and **[Blender](https://www.blender.org)** to sculpt or fracture custom 3D meshes.
 - **Optional: A Gemini API key** with billing enabled, to generate expressive voiceover with Gemini TTS and music with Lyria. Get a key at [Google AI Studio](https://aistudio.google.com/?utm_source=peteryang&utm_medium=partner&utm_campaign=26Q3-peteryang_ais) and set `GEMINI_API_KEY` in `~/.config/video-explainer/.env`.
 
+On Windows, use PowerShell 7.3 or newer and the [native setup and launcher](skills/video-explainer/reference.md#windows-commands). Bash is not required.
+
 ## How to use video explainer
 
 I've made this skill as simple as possible to use, just follow these 4 steps:
